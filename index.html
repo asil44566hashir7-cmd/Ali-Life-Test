@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grocery Bill - Permanent Storage</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            display: flex;
+            justify-content: center;
+            padding-top: 30px;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            width: 390px;
+        }
+        h2, h3 { text-align: center; color: #333; margin-top: 0; }
+        select, input {
+            width: 100%;
+            padding: 10px;
+            margin: 6px 0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 8px;
+        }
+        .btn-add { background-color: #28a745; }
+        .btn-add:hover { background-color: #218838; }
+        
+        .btn-reset { background-color: #dc3545; margin-top: 15px; }
+        .btn-reset:hover { background-color: #c82333; }
+
+        .btn-history { background-color: #6f42c1; margin-top: 8px; }
+        .btn-history:hover { background-color: #5a32a3; }
+
+        .btn-clear-hist { background-color: #6c757d; font-size: 13px; padding: 6px; margin-top: 10px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        th, td {
+            border-bottom: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+            font-size: 14px;
+        }
+        .summary-box {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 15px;
+            border: 1px solid #e0e0e0;
+        }
+        .total-text {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            display: flex;
+            justify-content: space-between;
+        }
+        .change-text {
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 10px;
+            display: flex;
+            justify-content: space-between;
+            color: #007bff;
+        }
+
+        #historyBox {
+            display: none;
+            margin-top: 20px;
+            padding: 12px;
+            background: #fff3cd;
+            border: 1px solid #ffeeba;
+            border-radius: 6px;
+        }
+        .history-card {
+            background: white;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #6f42c1;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Grocery Store Bill</h2>
+    
+    <select id="itemSelect">
+        <option value="">-- Saman / Quality Chunein --</option>
+    </select>
+
+    <input type="number" id="itemQty" placeholder="Wazan (Kg)" value="1">
+    
+    <button id="addBtn" class="btn-add">Bill Mein Shamil Karein</button>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Item</th>
+                <th>Qty</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+        <tbody id="billList"></tbody>
+    </table>
+
+    <div class="summary-box">
+        <div class="total-text">
+            <span>Kul Bill:</span>
+            <span>Rs. <span id="grandTotal">0</span></span>
+        </div>
+
+        <input type="number" id="cashInput" placeholder="Customer ne kitne paise diye? (Cash)">
+
+        <div class="change-text">
+            <span id="changeLabel">Baqaya (Change):</span>
+            <span>Rs. <span id="changeAmount">0</span></span>
+        </div>
+    </div>
+
+    <button id="resetBtn" class="btn-reset">Save & New Bill (Reset)</button>
+    <button id="historyBtn" class="btn-history">📜 Purani History Dekhein (0)</button>
+
+    <div id="historyBox">
+        <h3>Purane Customers Ki History</h3>
+        <div id="historyList">Abhi koi purana bill nahi hai.</div>
+        <button id="clearHistBtn" class="btn-clear-hist">🗑️ Saari History Delete Karein</button>
+    </div>
+</div>
+
+<script>
+    const storeItems = [
+        { id: 1, name: "Chawal - Super Kernal", price: 350 },
+        { id: 2, name: "Chawal - Basmati", price: 280 },
+        { id: 3, name: "Chawal - Sella", price: 300 },
+        { id: 4, name: "Chini (Sugar)", price: 150 },
+        { id: 5, name: "Daal Chana", price: 240 }
+    ];
+
+    let grandTotal = 0;
+    let currentItems = [];
+
+    // 1. Page khulte hi Local Storage se purana data wapas nikalna
+    let billHistory = JSON.parse(localStorage.getItem("groceryHistory")) || [];
+
+    const itemSelect = document.getElementById("itemSelect");
+    const qtyInput = document.getElementById("itemQty");
+    const addBtn = document.getElementById("addBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const historyBtn = document.getElementById("historyBtn");
+    const historyBox = document.getElementById("historyBox");
+    const historyList = document.getElementById("historyList");
+    const clearHistBtn = document.getElementById("clearHistBtn");
+    const table = document.getElementById("billList");
+    const totalDisplay = document.getElementById("grandTotal");
+    const cashInput = document.getElementById("cashInput");
+    const changeLabel = document.getElementById("changeLabel");
+    const changeAmount = document.getElementById("changeAmount");
+
+    // Page load hote hi purani history screen par dikhana
+    updateHistoryUI();
+
+    storeItems.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.innerText = `${item.name} - Rs. ${item.price}/kg`;
+        itemSelect.appendChild(option);
+    });
+
+    addBtn.addEventListener("click", () => {
+        const selectedId = Number(itemSelect.value);
+        const qty = Number(qtyInput.value);
+
+        if (selectedId === 0 || qty <= 0) {
+            alert("Sahi saman aur wazan chunein!");
+            return;
+        }
+
+        const item = storeItems.find(i => i.id === selectedId);
+        const itemTotal = item.price * qty;
+        grandTotal += itemTotal;
+
+        currentItems.push(`${item.name} (${qty} kg)`);
+
+        const row = `<tr>
+                        <td>${item.name}</td>
+                        <td>${qty} kg</td>
+                        <td>${itemTotal}</td>
+                     </tr>`;
+        table.innerHTML += row;
+        totalDisplay.innerText = grandTotal;
+
+        itemSelect.value = "";
+        qtyInput.value = "1";
+        calculateChange();
+    });
+
+    cashInput.addEventListener("input", calculateChange);
+
+    function calculateChange() {
+        const cashGiven = Number(cashInput.value);
+
+        if (cashGiven === 0) {
+            changeLabel.innerText = "Baqaya (Change):";
+            changeAmount.innerText = "0";
+            changeAmount.parentElement.style.color = "#007bff";
+            return;
+        }
+
+        const balance = cashGiven - grandTotal;
+
+        if (balance >= 0) {
+            changeLabel.innerText = "Wapas Karein (Change):";
+            changeAmount.innerText = balance;
+            changeAmount.parentElement.style.color = "#28a745";
+        } else {
+            changeLabel.innerText = "Mazeed Baqi Hain:";
+            changeAmount.innerText = Math.abs(balance);
+            changeAmount.parentElement.style.color = "#dc3545";
+        }
+    }
+
+    // Save & New Bill
+    resetBtn.addEventListener("click", () => {
+        if (grandTotal > 0) {
+            const now = new Date().toLocaleTimeString();
+            const today = new Date().toLocaleDateString();
+
+            billHistory.push({
+                billNo: billHistory.length + 1,
+                date: today,
+                time: now,
+                items: currentItems.join(", "),
+                total: grandTotal
+            });
+
+            // 2. Local Storage mein hamesha ke liye save karna (JSON.stringify zaroori hai)
+            localStorage.setItem("groceryHistory", JSON.stringify(billHistory));
+            updateHistoryUI();
+        }
+
+        grandTotal = 0;
+        currentItems = [];
+        table.innerHTML = "";
+        totalDisplay.innerText = "0";
+        cashInput.value = "";
+        changeLabel.innerText = "Baqaya (Change):";
+        changeAmount.innerText = "0";
+        changeAmount.parentElement.style.color = "#007bff";
+    });
+
+    historyBtn.addEventListener("click", () => {
+        historyBox.style.display = (historyBox.style.display === "none" || historyBox.style.display === "") ? "block" : "none";
+    });
+
+    // History delete karne ka button
+    clearHistBtn.addEventListener("click", () => {
+        if (confirm("Kya aap waqai saari purani history delete karna chahte hain?")) {
+            localStorage.removeItem("groceryHistory");
+            billHistory = [];
+            updateHistoryUI();
+        }
+    });
+
+    function updateHistoryUI() {
+        historyBtn.innerText = `📜 Purani History Dekhein (${billHistory.length})`;
+        if (billHistory.length === 0) {
+            historyList.innerHTML = "Abhi koi purana bill nahi hai.";
+            return;
+        }
+        historyList.innerHTML = "";
+        billHistory.forEach(bill => {
+            historyList.innerHTML += `
+                <div class="history-card">
+                    <strong>Bill #${bill.billNo}</strong> (${bill.date} - ${bill.time})<br>
+                    <b>Saman:</b> ${bill.items}<br>
+                    <b>Kul Bill:</b> Rs. ${bill.total}
+                </div>
+            `;
+        });
+    }
+</script>
+
+</body>
+</html>
